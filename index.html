@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ساحة الألعاب</title>
+<style>
+:root{--bg:#eef1ff;--card:#fff;--ink:#1c1b4b;--a:#5b3df5;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#131230;--card:#1f1d45;--ink:#f0efff;--a:#ffc83d;--on:#1c1b4b;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tahoma,sans-serif}
+main{max-width:700px;margin:auto;padding:16px}
+input,textarea,select,button{font:inherit}
+input,textarea,select{width:100%;padding:10px;margin-top:8px;border:1px solid var(--a);border-radius:8px;background:var(--card);color:var(--ink)}
+button,.play{display:inline-block;background:var(--a);color:var(--on);border:0;border-radius:8px;padding:8px 18px;margin-top:10px;text-decoration:none;cursor:pointer}
+#mb{float:left;margin:0;font-size:20px}#menu{position:fixed;top:0;bottom:0;left:0;width:230px;z-index:5;background:var(--card);padding:16px;box-shadow:0 0 30px #0008;overflow:auto}#menu button{display:block;width:100%;text-align:right;background:none;color:var(--ink);border-bottom:1px solid var(--a);border-radius:0;padding:12px 4px}
+h2{clear:both}article{background:var(--card);border-radius:12px;padding:14px;margin-top:12px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<button id="mb" aria-label="القائمة">☰</button>
+<h1>ساحة الألعاب</h1>
+<nav id="menu" hidden>
+<button data-v="close">✕ إغلاق</button><button data-v="all">🏠 كل المشاريع</button><button data-v="new">➕ إنشاء مشروع</button><button data-v="mine">📁 مشاريعي</button><button data-v="models">🧊 المجسمات</button><button data-v="acc">👤 حسابي</button><button id="out" data-v="out" hidden>🚪 تسجيل الخروج</button>
+</nav>
+<h2 id="title"></h2>
+<p id="msg" role="status"></p>
+<section id="acc" hidden>
+<form id="auth"><input id="signname" maxlength="30" placeholder="اسم مستعار (لإنشاء حساب جديد)"><input id="email" type="email" dir="ltr" placeholder="الإيميل" required><input id="pass" type="password" dir="ltr" minlength="8" placeholder="كلمة سر (8 أحرف أو أكثر)" required><button value="in">دخول</button> <button value="up">إنشاء حساب</button></form>
+<div id="me"><input id="nick" maxlength="30" placeholder="اسمك في المتجر"><button id="savenick">احفظ الاسم</button> <button id="logout">خروج</button></div>
+</section>
+<form id="f" hidden>
+<label>ماذا تضيف؟<select id="kind"><option>لعبة</option><option>أداة</option><option>مجسم</option></select></label>
+<label>الإصدار<select id="version"><option>كامل (Release)</option><option>تجريبي (Demo)</option><option>بيتا (Beta)</option><option>وصول مبكر</option></select></label>
+<label>التصنيف<select id="genre"><option>أكشن</option><option>مغامرة</option><option>سباق</option><option>ألغاز</option><option>رياضة</option><option>أخرى</option></select></label>
+<label>تعمل على<select id="platform"><option>أندرويد</option><option>كمبيوتر</option><option>متصفح</option><option>آيفون</option><option>أكثر من جهاز</option></select></label>
+<input id="size" maxlength="20" placeholder="الحجم (مثلاً 200 ميجا)">
+<input id="name" maxlength="40" placeholder="اسم المشروع" required>
+<textarea id="description" maxlength="160" placeholder="وصف قصير"></textarea>
+<input id="link" type="url" dir="ltr" placeholder="https://drive.google.com/..." required>
+<p>ارفع الملف في Google Drive، واختر «أي شخص لديه الرابط»، ثم الصق الرابط هنا.</p>
+<button>انشر المشروع</button>
+</form>
+<div id="grid"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const db=supabase.createClient('https://smtosrjmtgujyqhqplmv.supabase.co','sb_publishable_BtDI9utVDfnblPVMqkfBsg_nvEJiyro');
+const titles={all:'كل المشاريع',mine:'مشاريعي',models:'المجسمات',new:'إنشاء مشروع',acc:'حسابي'};
+let user=null,view='all';
+const say=t=>$('msg').textContent=t;
+const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+
+async function show(v){
+  view=v;$('menu').hidden=true;say('');$('grid').textContent='';
+  if(v==='new'&&!user){view=v='acc';say('سجّل الدخول أولاً لتضيف مشروعاً.')}
+  $('title').textContent=titles[v];
+  $('acc').hidden=v!=='acc';$('f').hidden=v!=='new';
+  $('auth').hidden=!!user;$('me').hidden=!user;
+  if(v==='acc'){$('nick').value=user?.user_metadata?.nick||'';return}
+  if(v==='new')return;
+  if(v==='mine'&&!user)return say('سجّل الدخول لترى مشاريعك.');
+  let q=db.from('projects').select('*').order('id',{ascending:false});
+  if(v==='mine')q=q.eq('user_id',user.id);
+  if(v==='models')q=q.eq('kind','مجسم');
+  const {data,error}=await q;
+  if(view!==v)return;
+  if(error)return say('تعذّر التحميل: '+error.message);
+  if(!data.length)say('لا يوجد شيء هنا بعد.');
+  $('grid').textContent='';
+  data.forEach(p=>{
+    const a=el('article','');
+    a.append(el('h3',p.name),el('p',[p.kind,p.version,p.genre,p.platform,p.size].filter(Boolean).join('، ')),el('p',p.description||''));
+    if(p.author)a.append(el('p','من: '+p.author));
+    if(!p.approved)a.append(el('p','بانتظار الموافقة'));
+    if(p.link.startsWith('https://')){const l=el('a','افتح');l.className='play';l.href=p.link;l.target='_blank';l.rel='noopener';a.append(l)}
+    if(user&&p.user_id===user.id){
+      const x=el('button','حذف');
+      x.onclick=async()=>{if(!confirm('تحذف المشروع؟'))return;const {error}=await db.from('projects').delete().eq('id',p.id);error?say(error.message):show(view)};
+      a.append(' ',x);
+    }
+    $('grid').append(a);
+  });
+}
+$('mb').onclick=()=>{$('out').hidden=!user;$('menu').hidden=false};
+const logout=async()=>{await db.auth.signOut();user=null;$('nick').value='';await show('acc');say('تم تسجيل الخروج.')};
+$('menu').onclick=e=>{const v=e.target.dataset.v;if(!v)return;$('menu').hidden=true;if(v==='out')logout();else if(v!=='close')show(v)};
+$('auth').onsubmit=async e=>{
+  e.preventDefault();
+  const c={email:$('email').value.trim(),password:$('pass').value};
+  const up=e.submitter?.value==='up';
+  const {data,error}=up?await db.auth.signUp({...c,options:{data:{nick:$('signname').value.trim()}}}):await db.auth.signInWithPassword(c);
+  if(error)return say('لم ينجح: '+error.message);
+  if(!data.session)return say('تحقق من إيميلك لتأكيد الحساب.');
+  user=data.user;$('auth').reset();await show('acc');say('تم الدخول.');
+};
+$('logout').onclick=logout;
+$('savenick').onclick=async()=>{const {data,error}=await db.auth.updateUser({data:{nick:$('nick').value.trim()}});if(error)return say(error.message);user=data.user;say('تم حفظ الاسم.')};
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const row={author:user.user_metadata?.nick||''};
+  ['kind','version','genre','platform','size','name','description','link'].forEach(k=>row[k]=$(k).value.trim());
+  if(!row.link.startsWith('https://'))return say('الرابط لازم يبدأ بـ https://');
+  const {error}=await db.from('projects').insert(row);
+  if(error)return say('تعذّر النشر: '+error.message);
+  $('f').reset();await show('mine');
+};
+db.auth.getSession().then(({data})=>{user=data.session?.user||null;show('all')});
+</script>
+</body>
+</html>
